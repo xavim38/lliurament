@@ -1,0 +1,10 @@
+# Secrets
+.secrets/
+keys.env
+*.env
+
+# Dependencies
+node_modules/
+
+# OS cruft
+.DS_Store
