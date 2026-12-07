@@ -149,6 +149,20 @@ td {
   font-weight: 600;
 }
 
+/* Read-only chip in a marked cell: date and state side by side. */
+.delivery-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Mark form in an empty cell: date field and Marca button on one line. */
+.mark-form {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .badge-lliurat {
   background: var(--color-done-bg);
   color: var(--color-done-text);

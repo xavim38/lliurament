@@ -336,3 +336,105 @@ test("DELETE /api/practices/{id} on an unknown id answers 404 and leaves the fil
   assert.ok(body.error.length > 0);
   assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
 });
+
+// --- delivery routes ---
+
+test("POST /api/deliveries creates the delivery and answers 201 with the full snapshot", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const response = await fetch(new URL("/api/deliveries", app.base), {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ studentId: 2, practiceId: 1, date: "2026-10-20" }),
+  });
+  assert.strictEqual(response.status, 201);
+
+  const body = await response.json();
+  // The full snapshot: practices, students and deliveries, with the new row
+  // appended.
+  assert.deepStrictEqual(Object.keys(body).sort(), ["deliveries", "practices", "students"]);
+  assert.deepStrictEqual(body.practices, snapshot.practices);
+  assert.deepStrictEqual(body.students, snapshot.students);
+  assert.deepStrictEqual(body.deliveries.at(-1), {
+    studentId: 2,
+    practiceId: 1,
+    date: "2026-10-20",
+  });
+
+  // The answer is what the data file now holds.
+  const file = JSON.parse(await readFile(app.dataFile, "utf8"));
+  assert.deepStrictEqual(file, body);
+});
+
+test("POST /api/deliveries for a pair that already has a delivery answers 409 and changes nothing", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const before = await readFile(app.dataFile, "utf8");
+  const response = await fetch(new URL("/api/deliveries", app.base), {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ studentId: 1, practiceId: 1, date: "2026-10-20" }),
+  });
+  assert.strictEqual(response.status, 409);
+
+  const body = await response.json();
+  assert.strictEqual(typeof body.error, "string");
+  assert.ok(body.error.length > 0);
+  assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
+});
+
+test("POST /api/deliveries with an impossible date answers 400 and leaves the file unchanged", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const before = await readFile(app.dataFile, "utf8");
+  const response = await fetch(new URL("/api/deliveries", app.base), {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ studentId: 2, practiceId: 1, date: "2026-13-01" }),
+  });
+  assert.strictEqual(response.status, 400);
+
+  const body = await response.json();
+  assert.strictEqual(typeof body.error, "string");
+  assert.ok(body.error.length > 0);
+  assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
+});
+
+test("POST /api/deliveries with an unknown studentId answers 400 and leaves the file unchanged", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const before = await readFile(app.dataFile, "utf8");
+  const response = await fetch(new URL("/api/deliveries", app.base), {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ studentId: 99, practiceId: 1, date: "2026-10-20" }),
+  });
+  assert.strictEqual(response.status, 400);
+
+  const body = await response.json();
+  assert.strictEqual(typeof body.error, "string");
+  assert.ok(body.error.length > 0);
+  assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
+});
+
+test("POST /api/deliveries with an unknown practiceId answers 400 and leaves the file unchanged", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const before = await readFile(app.dataFile, "utf8");
+  const response = await fetch(new URL("/api/deliveries", app.base), {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ studentId: 1, practiceId: 99, date: "2026-10-20" }),
+  });
+  assert.strictEqual(response.status, 400);
+
+  const body = await response.json();
+  assert.strictEqual(typeof body.error, "string");
+  assert.ok(body.error.length > 0);
+  assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
+});

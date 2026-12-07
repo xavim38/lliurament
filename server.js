@@ -10,12 +10,14 @@ import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
+  addDelivery,
   addPractice,
   addStudent,
   deletePractice,
   deleteStudent,
   updatePractice,
   updateStudent,
+  validateDelivery,
   validatePractice,
   validateStudent,
 } from "./webs/lliuraments.js";
@@ -79,6 +81,23 @@ function createWriteQueue() {
   };
 }
 
+// Read the data file as a snapshot, or throw a 500 error when it cannot be
+// read or parsed.
+function readData(dataFile) {
+  try {
+    return JSON.parse(readFileSync(dataFile, "utf8"));
+  } catch {
+    throw { status: 500, message: "No s'han pogut llegir les dades." };
+  }
+}
+
+// Persist a snapshot atomically: write a .tmp file, then rename it over the
+// original.
+function writeData(dataFile, data) {
+  writeFileSync(`${dataFile}.tmp`, JSON.stringify(data, null, 2));
+  renameSync(`${dataFile}.tmp`, dataFile);
+}
+
 // Collection routes, shared by students (/api/students, /api/students/{id})
 // and practices (/api/practices, /api/practices/{id}): POST creates, PATCH
 // and DELETE act on one id. Each accepted method maps to one pure transform
@@ -124,19 +143,61 @@ function handleCollection({ req, res, pathname, dataFile, queue, resource, trans
         payload = parsed;
       }
 
-      let data;
-      try {
-        data = JSON.parse(readFileSync(dataFile, "utf8"));
-      } catch {
-        throw { status: 500, message: "No s'han pogut llegir les dades." };
-      }
+      const data = readData(dataFile);
 
       const next = mutate(data, payload);
       if (next === null) throw { status: 404, message: notFound };
 
-      writeFileSync(`${dataFile}.tmp`, JSON.stringify(next, null, 2));
-      renameSync(`${dataFile}.tmp`, dataFile);
+      writeData(dataFile, next);
       sendJson(res, status, next);
+    })
+    .catch((error) => {
+      if (!res.headersSent) {
+        if (error?.status) sendJson(res, error.status, { error: error.message });
+        else sendJson(res, 500, { error: "Error intern del servidor." });
+      } else {
+        res.end();
+      }
+    });
+  return true;
+}
+
+// Delivery route: POST /api/deliveries marks one { studentId, practiceId,
+// date } row, through the same write queue and atomic persistence as the
+// collection routes. Unknown ids and malformed dates are validation errors
+// (400); a pair that already has a delivery is a conflict (409): a marked
+// cell is locked and can only be changed through the undo of T06.
+function handleDeliveries({ req, res, pathname, dataFile, queue }) {
+  if (pathname !== "/api/deliveries") return false;
+  if (req.method !== "POST") {
+    sendJson(res, 405, { error: "Mètode no permès." });
+    return true;
+  }
+
+  queue
+    .run(async () => {
+      const body = await readBody(req);
+      let payload;
+      try {
+        payload = JSON.parse(body);
+      } catch {
+        throw { status: 400, message: "Cos de sol·licitud no vàlid." };
+      }
+      if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+        throw { status: 400, message: "Cos de sol·licitud no vàlid." };
+      }
+
+      const data = readData(dataFile);
+
+      const problem = validateDelivery(data, payload);
+      if (problem) throw { status: 400, message: problem };
+
+      // A delivery for this pair already exists: the cell is locked.
+      const next = addDelivery(data, payload);
+      if (next === null) throw { status: 409, message: "Aquest lliurament ja està marcat." };
+
+      writeData(dataFile, next);
+      sendJson(res, 201, next);
     })
     .catch((error) => {
       if (!res.headersSent) {
@@ -216,6 +277,11 @@ async function handleRequest(req, res, context) {
     });
     if (handled) return;
     sendJson(res, 404, { error: "Ruta desconeguda." });
+    return;
+  }
+
+  if (pathname === "/api/deliveries") {
+    handleDeliveries({ req, res, pathname, ...context });
     return;
   }
 

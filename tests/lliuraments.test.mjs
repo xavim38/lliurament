@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert";
 
 import {
+  addDelivery,
   addPractice,
   addStudent,
   buildGrid,
@@ -15,6 +16,7 @@ import {
   studentTotals,
   updatePractice,
   updateStudent,
+  validateDelivery,
   validatePractice,
   validateStudent,
 } from "../webs/lliuraments.js";
@@ -470,4 +472,51 @@ test("deletePractice: an unknown id yields null", () => {
     deliveries: [{ studentId: 1, practiceId: 1, date: "2026-10-12" }],
   };
   assert.strictEqual(deletePractice(data, 99), null);
+});
+
+// --- deliveries: validateDelivery / addDelivery ---
+
+test("validateDelivery: a valid triple with existing ids yields null", () => {
+  assert.strictEqual(
+    validateDelivery(data, { studentId: 2, practiceId: 1, date: "2026-10-12" }),
+    null
+  );
+});
+
+test("validateDelivery: a malformed or missing date is an error", () => {
+  // Month 13 is not a real calendar date, neither is a short form, and
+  // neither is a missing date.
+  assert.strictEqual(typeof validateDelivery(data, { studentId: 1, practiceId: 1, date: "2026-13-01" }), "string");
+  assert.strictEqual(typeof validateDelivery(data, { studentId: 1, practiceId: 1, date: "2026-12-4" }), "string");
+  assert.strictEqual(typeof validateDelivery(data, { studentId: 1, practiceId: 1, date: "no-date" }), "string");
+  assert.strictEqual(typeof validateDelivery(data, { studentId: 1, practiceId: 1 }), "string");
+});
+
+test("validateDelivery: an unknown student or practice id is an error", () => {
+  assert.strictEqual(
+    typeof validateDelivery(data, { studentId: 99, practiceId: 1, date: "2026-10-12" }),
+    "string"
+  );
+  assert.strictEqual(
+    typeof validateDelivery(data, { studentId: 1, practiceId: 99, date: "2026-10-12" }),
+    "string"
+  );
+});
+
+test("addDelivery: appends the row and does not mutate the input", () => {
+  const frozen = structuredClone(data);
+  const next = addDelivery(data, { studentId: 2, practiceId: 1, date: "2026-10-20" });
+
+  assert.deepStrictEqual(data, frozen);
+  assert.strictEqual(next.deliveries.length, data.deliveries.length + 1);
+  assert.deepStrictEqual(next.deliveries.at(-1), {
+    studentId: 2,
+    practiceId: 1,
+    date: "2026-10-20",
+  });
+});
+
+test("addDelivery: a second call for the same pair yields null", () => {
+  // Aina already delivered practice 1: the pair is locked.
+  assert.strictEqual(addDelivery(data, { studentId: 1, practiceId: 1, date: "2026-10-20" }), null);
 });

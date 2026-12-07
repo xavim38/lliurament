@@ -189,6 +189,42 @@ export function deletePractice(data, id) {
   };
 }
 
+// --- deliveries: validation and immutable snapshot transforms ---
+
+// null when the body is usable: date is a real YYYY-MM-DD calendar date and
+// studentId and practiceId are ids that exist in data. Otherwise, an error
+// message (unknown ids are validation errors, not "not found").
+export function validateDelivery(data, { studentId, practiceId, date } = {}) {
+  if (!isRealIsoDate(date)) {
+    return "La data de lliurament no és vàlida.";
+  }
+  if (!(data.students ?? []).some((student) => student.id === studentId)) {
+    return "L'alumne no existeix.";
+  }
+  if (!(data.practices ?? []).some((practice) => practice.id === practiceId)) {
+    return "La pràctica no existeix.";
+  }
+  return null;
+}
+
+// New data object with the delivery { studentId, practiceId, date } appended,
+// or null when a delivery for that pair already exists (a marked cell is
+// locked). The input is never mutated.
+export function addDelivery(data, { studentId, practiceId, date }) {
+  const deliveries = data.deliveries ?? [];
+  if (
+    deliveries.some(
+      (entry) => entry.studentId === studentId && entry.practiceId === practiceId
+    )
+  ) {
+    return null;
+  }
+  return {
+    ...data,
+    deliveries: [...deliveries, { studentId, practiceId, date }],
+  };
+}
+
 // Build the grid from a snapshot: one row per student, one cell per practice.
 // The grid also carries the snapshot and each row its student, so the page
 // can derive totals with studentTotals / practiceStats without extra fetches.

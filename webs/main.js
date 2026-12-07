@@ -1,5 +1,5 @@
 // DOM code: fetches the snapshot from the API and renders the grid, and sends
-// every student and practice change (add, edit, delete) to the API. After a
+// every change (add, edit, delete, mark a delivery) to the API. After a
 // successful write the page re-renders from the snapshot the server answers —
 // it never edits its own copy of the data. All text goes through textContent.
 
@@ -229,6 +229,42 @@ function renderPracticeHeader(practice, grid) {
   return th;
 }
 
+// A cell with no delivery yet: a date field and a Marca button that sends
+// POST /api/deliveries and re-renders from the snapshot the server answers.
+// On failure the cell keeps its previous content and only the message shows.
+function renderMarkForm(student, practice) {
+  const form = document.createElement("form");
+  form.className = "mark-form";
+
+  const dateField = document.createElement("input");
+  dateField.type = "date";
+  dateField.required = true;
+  dateField.setAttribute("aria-label", "Data de lliurament");
+
+  const mark = document.createElement("button");
+  mark.type = "submit";
+  mark.className = "primary-action";
+  mark.textContent = "Marca";
+
+  form.append(dateField, mark);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (dateField.value.length === 0) {
+      showMessage("Tria la data de lliurament.");
+      return;
+    }
+    void applyChange(
+      apiRequest("POST", "/api/deliveries", {
+        studentId: student.id,
+        practiceId: practice.id,
+        date: dateField.value,
+      })
+    );
+  });
+
+  return form;
+}
+
 function renderGrid(snapshot) {
   const grid = buildGrid(snapshot);
 
@@ -269,16 +305,24 @@ function renderGrid(snapshot) {
       const td = document.createElement("td");
       td.dataset.label = practice ? practice.title : "";
 
-      const badge = document.createElement("span");
-      badge.className = `badge badge-${cell.state.toLowerCase()}`;
-      badge.textContent = cell.state;
-      td.append(badge);
+      if (cell.date === null && practice) {
+        // No delivery yet: the cell stays editable until the teacher marks it.
+        td.append(renderMarkForm(row.student, practice));
+      } else {
+        // A marked cell is locked: a read-only chip with the date and state.
+        const chip = document.createElement("span");
+        chip.className = "delivery-chip";
 
-      if (cell.date) {
         const date = document.createElement("span");
         date.className = "date";
         date.textContent = formatDate(cell.date);
-        td.append(date);
+
+        const badge = document.createElement("span");
+        badge.className = `badge badge-${cell.state.toLowerCase()}`;
+        badge.textContent = cell.state;
+
+        chip.append(date, " ", badge);
+        td.append(chip);
       }
 
       tr.append(td);
