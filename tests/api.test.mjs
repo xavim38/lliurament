@@ -196,3 +196,143 @@ test("DELETE /api/students/{id} on an unknown id answers 404 and leaves the file
   assert.ok(body.error.length > 0);
   assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
 });
+
+// --- practice routes ---
+
+test("POST /api/practices creates the practice and answers 201 with the full snapshot", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const response = await fetch(new URL("/api/practices", app.base), {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ title: "Arbres binaris", dueDate: "2026-12-20" }),
+  });
+  assert.strictEqual(response.status, 201);
+
+  const body = await response.json();
+  // The full snapshot: practices, students and deliveries, unchanged besides
+  // the new practice, which takes max(id) + 1.
+  assert.deepStrictEqual(Object.keys(body).sort(), ["deliveries", "practices", "students"]);
+  assert.deepStrictEqual(body.students, snapshot.students);
+  assert.deepStrictEqual(body.deliveries, snapshot.deliveries);
+  assert.deepStrictEqual(body.practices.at(-1), {
+    id: 3,
+    title: "Arbres binaris",
+    dueDate: "2026-12-20",
+  });
+
+  // The answer is what the data file now holds.
+  const file = JSON.parse(await readFile(app.dataFile, "utf8"));
+  assert.deepStrictEqual(file, body);
+});
+
+test("PATCH /api/practices/{id} re-derives the column statuses and answers 200", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const response = await fetch(new URL("/api/practices/1", app.base), {
+    method: "PATCH",
+    headers: json,
+    body: JSON.stringify({ title: "Aritmètica d'enters a x86-64", dueDate: "2026-10-01" }),
+  });
+  assert.strictEqual(response.status, 200);
+
+  const body = await response.json();
+  assert.deepStrictEqual(Object.keys(body).sort(), ["deliveries", "practices", "students"]);
+  const practice = body.practices.find((entry) => entry.id === 1);
+  assert.deepStrictEqual(practice, {
+    id: 1,
+    title: "Aritmètica d'enters a x86-64",
+    dueDate: "2026-10-01",
+  });
+
+  // Nothing stores a status: the snapshot keeps the delivery dates, and the
+  // state re-derives from the new due date (2026-10-12 > 2026-10-01 → Tard).
+  const delivery = body.deliveries.find((entry) => entry.practiceId === 1);
+  assert.strictEqual(delivery.date > practice.dueDate, true);
+});
+
+test("DELETE /api/practices/{id} removes the practice and cascades to its deliveries", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const response = await fetch(new URL("/api/practices/1", app.base), { method: "DELETE" });
+  assert.strictEqual(response.status, 200);
+
+  const body = await response.json();
+  assert.deepStrictEqual(
+    body.practices.map((entry) => entry.id),
+    [2]
+  );
+  // The cascade is visible in the snapshot: every delivery of practice 1 is gone.
+  assert.deepStrictEqual(body.deliveries, []);
+});
+
+test("POST /api/practices with a blank title answers 400 and leaves the file unchanged", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const before = await readFile(app.dataFile, "utf8");
+  const response = await fetch(new URL("/api/practices", app.base), {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ title: "   ", dueDate: "2026-12-20" }),
+  });
+  assert.strictEqual(response.status, 400);
+
+  const body = await response.json();
+  assert.strictEqual(typeof body.error, "string");
+  assert.ok(body.error.length > 0);
+  assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
+});
+
+test("POST /api/practices with an impossible due date answers 400 and leaves the file unchanged", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const before = await readFile(app.dataFile, "utf8");
+  const response = await fetch(new URL("/api/practices", app.base), {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ title: "Data impossible", dueDate: "2026-13-01" }),
+  });
+  assert.strictEqual(response.status, 400);
+
+  const body = await response.json();
+  assert.strictEqual(typeof body.error, "string");
+  assert.ok(body.error.length > 0);
+  assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
+});
+
+test("PATCH /api/practices/{id} on an unknown id answers 404 and leaves the file unchanged", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const before = await readFile(app.dataFile, "utf8");
+  const response = await fetch(new URL("/api/practices/99", app.base), {
+    method: "PATCH",
+    headers: json,
+    body: JSON.stringify({ title: "Res", dueDate: "2026-12-20" }),
+  });
+  assert.strictEqual(response.status, 404);
+
+  const body = await response.json();
+  assert.strictEqual(typeof body.error, "string");
+  assert.ok(body.error.length > 0);
+  assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
+});
+
+test("DELETE /api/practices/{id} on an unknown id answers 404 and leaves the file unchanged", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const before = await readFile(app.dataFile, "utf8");
+  const response = await fetch(new URL("/api/practices/99", app.base), { method: "DELETE" });
+  assert.strictEqual(response.status, 404);
+
+  const body = await response.json();
+  assert.strictEqual(typeof body.error, "string");
+  assert.ok(body.error.length > 0);
+  assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
+});

@@ -101,7 +101,7 @@ Errors share one envelope: `{ "error": { "code": "CONFLICT", "message": "…" } 
 - 1:[done] T01 — Read-only grid — `tasks/T01-read-only-grid.md`
 - 2:[done] T02 — Derived totals — `tasks/T02-derived-totals.md` (depends on T01)
 - 3:[done] T03 — Students — `tasks/T03-students.md` (depends on T01 and T02)
-- 4:[ready] T04 — Practices — `tasks/T04-practices.md` (depends on T01 and T02)
-- 5:[backlog] T05 — Marking a submission — `tasks/T05-marking-a-submission.md` (depends on T01, T02, T03 and T04)
+- 4:[done] T04 — Practices — `tasks/T04-practices.md` (depends on T01 and T02)
+- 5:[ready] T05 — Marking a submission — `tasks/T05-marking-a-submission.md` (depends on T01, T02, T03 and T04)
 - 6:[backlog] T06 — Undoing a submission — `tasks/T06-undoing-a-submission.md` (depends on T05)
 - 7:[backlog] T07 — Mobile and feedback — `tasks/T07-mobile-and-feedback.md` (depends on T05 and T06)

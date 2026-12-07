@@ -29,6 +29,19 @@
           <p id="student-form-message" class="message" role="status" hidden></p>
         </form>
       </section>
+      <section aria-labelledby="practice-form-title">
+        <h2 id="practice-form-title">Pràctiques</h2>
+        <form id="practice-form" class="card" aria-labelledby="practice-form-title">
+          <div class="form-fields">
+            <label for="practice-title">Títol</label>
+            <input id="practice-title" name="practice-title" type="text" autocomplete="off" required />
+            <label for="practice-due-date">Data límit</label>
+            <input id="practice-due-date" name="practice-due-date" type="date" required />
+            <button id="practice-add" type="submit" class="primary-action">Afegeix pràctica</button>
+          </div>
+          <p id="practice-form-message" class="message" role="status" hidden></p>
+        </form>
+      </section>
     </main>
     <footer class="page-footer">
       <p>Lliuraments · estats: Lliurat, Tard i Pendent</p>

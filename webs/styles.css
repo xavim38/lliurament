@@ -206,7 +206,8 @@ td {
   outline-offset: 1px;
 }
 
-input[type="text"] {
+input[type="text"],
+input[type="date"] {
   padding: 2px var(--space-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-badge);
@@ -260,6 +261,14 @@ thead th.corner {
   display: block;
   color: var(--color-muted);
   font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+/* Column actions (Edita, Esborra) and the practice edit form, on their own
+   line under the title, date and totals line. */
+.practice-actions {
+  display: block;
+  margin-top: var(--space-1);
   font-weight: 400;
 }
 

@@ -1,5 +1,5 @@
 // DOM code: fetches the snapshot from the API and renders the grid, and sends
-// every student change (add, rename/move, delete) to the API. After a
+// every student and practice change (add, edit, delete) to the API. After a
 // successful write the page re-renders from the snapshot the server answers —
 // it never edits its own copy of the data. All text goes through textContent.
 
@@ -11,11 +11,17 @@ const studentForm = document.getElementById("student-form");
 const nameInput = document.getElementById("student-name");
 const groupInput = document.getElementById("student-group");
 const formMessage = document.getElementById("student-form-message");
+const practiceForm = document.getElementById("practice-form");
+const titleInput = document.getElementById("practice-title");
+const dueDateInput = document.getElementById("practice-due-date");
+const practiceFormMessage = document.getElementById("practice-form-message");
 
-// The page's only state: the last snapshot the server returned, plus the id
-// of the student whose row currently shows the inline edit form (or null).
+// The page's only state: the last snapshot the server returned, plus the ids
+// of the student and the practice whose row or column currently shows the
+// inline edit form (or null).
 let data = null;
 let editingId = null;
+let editingPracticeId = null;
 
 // "Falta N dia" / "Falten N dies" / "Avui" / "N dies de retard".
 function daysText(daysLeft) {
@@ -128,6 +134,101 @@ function renderNameCell(row) {
   return name;
 }
 
+// Inline edit of one practice: a small form (title + due date, prefilled)
+// that sends PATCH on submit. On success the column re-renders from the
+// snapshot the server answers, with the totals recomputed from the new date.
+function buildPracticeEditForm(practice) {
+  const form = document.createElement("form");
+  form.className = "edit-form";
+
+  const titleLabel = document.createElement("label");
+  titleLabel.textContent = "Títol";
+  titleLabel.htmlFor = `edit-title-${practice.id}`;
+  const titleField = document.createElement("input");
+  titleField.id = `edit-title-${practice.id}`;
+  titleField.type = "text";
+  titleField.required = true;
+  titleField.value = practice.title;
+
+  const dateLabel = document.createElement("label");
+  dateLabel.textContent = "Data límit";
+  dateLabel.htmlFor = `edit-due-date-${practice.id}`;
+  const dateField = document.createElement("input");
+  dateField.id = `edit-due-date-${practice.id}`;
+  dateField.type = "date";
+  dateField.required = true;
+  dateField.value = practice.dueDate;
+
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "primary-action";
+  save.textContent = "Desa";
+
+  const cancel = makeButton("Cancel·la", "row-action", () => {
+    editingPracticeId = null;
+    renderGrid(data);
+  });
+
+  form.append(titleLabel, titleField, dateLabel, dateField, save, cancel);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const title = titleField.value.trim();
+    if (title.length === 0 || dateField.value.length === 0) {
+      showMessage("El títol i la data límit no poden ser buits.");
+      return;
+    }
+    void applyChange(
+      apiRequest("PATCH", `/api/practices/${practice.id}`, {
+        title,
+        dueDate: dateField.value,
+      })
+    );
+  });
+
+  return form;
+}
+
+// The practice column header: title, date and totals line (the T02 header),
+// and under them the column actions (or the open edit form).
+function renderPracticeHeader(practice, grid) {
+  const th = document.createElement("th");
+  th.scope = "col";
+
+  const title = document.createElement("span");
+  title.className = "practice-title";
+  title.textContent = practice.title;
+
+  const date = document.createElement("span");
+  date.className = "date";
+  date.textContent = formatDate(practice.dueDate);
+
+  const { percent, daysLeft } = practiceStats(grid.data, practice);
+  const meta = document.createElement("span");
+  meta.className = "practice-meta";
+  meta.textContent = `${percent}% · ${daysText(daysLeft)}`;
+
+  const actions = document.createElement("span");
+  actions.className = "practice-actions";
+
+  if (editingPracticeId === practice.id) {
+    actions.append(buildPracticeEditForm(practice));
+  } else {
+    const editButton = makeButton("Edita", "row-action", () => {
+      editingPracticeId = practice.id;
+      renderGrid(data);
+    });
+    const deleteButton = makeButton("Esborra", "row-action row-action-danger", () => {
+      if (window.confirm(`Segur que vols esborrar ${practice.title} i els seus lliuraments?`)) {
+        void removePractice(practice);
+      }
+    });
+    actions.append(editButton, " ", deleteButton);
+  }
+
+  th.append(title, " ", date, " ", meta, actions);
+  return th;
+}
+
 function renderGrid(snapshot) {
   const grid = buildGrid(snapshot);
 
@@ -145,24 +246,7 @@ function renderGrid(snapshot) {
   corner.className = "corner";
   headRow.append(corner);
   for (const practice of grid.practices) {
-    const th = document.createElement("th");
-    th.scope = "col";
-
-    const title = document.createElement("span");
-    title.className = "practice-title";
-    title.textContent = practice.title;
-
-    const date = document.createElement("span");
-    date.className = "date";
-    date.textContent = formatDate(practice.dueDate);
-
-    const { percent, daysLeft } = practiceStats(grid.data, practice);
-    const meta = document.createElement("span");
-    meta.className = "practice-meta";
-    meta.textContent = `${percent}% · ${daysText(daysLeft)}`;
-
-    th.append(title, " ", date, " ", meta);
-    headRow.append(th);
+    headRow.append(renderPracticeHeader(practice, grid));
   }
   head.append(headRow);
 
@@ -242,6 +326,7 @@ async function applyChange(promise) {
   if (result.ok) {
     data = result.data;
     editingId = null;
+    editingPracticeId = null;
     renderGrid(data);
     return true;
   }
@@ -251,6 +336,10 @@ async function applyChange(promise) {
 
 async function removeStudent(student) {
   await applyChange(apiRequest("DELETE", `/api/students/${student.id}`));
+}
+
+async function removePractice(practice) {
+  await applyChange(apiRequest("DELETE", `/api/practices/${practice.id}`));
 }
 
 // The add form sits after the table: submit sends POST and re-renders from
@@ -271,6 +360,27 @@ studentForm.addEventListener("submit", async (event) => {
     nameInput.focus();
     formMessage.hidden = true;
     formMessage.textContent = "";
+  }
+});
+
+// The practice add form sits after the student form: submit sends POST and
+// re-renders from the snapshot the server answers.
+practiceForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const title = titleInput.value.trim();
+  if (title.length === 0 || dueDateInput.value.length === 0) {
+    practiceFormMessage.hidden = false;
+    practiceFormMessage.textContent = "El títol i la data límit no poden ser buits.";
+    return;
+  }
+  const added = await applyChange(
+    apiRequest("POST", "/api/practices", { title, dueDate: dueDateInput.value })
+  );
+  if (added) {
+    practiceForm.reset();
+    titleInput.focus();
+    practiceFormMessage.hidden = true;
+    practiceFormMessage.textContent = "";
   }
 });
 

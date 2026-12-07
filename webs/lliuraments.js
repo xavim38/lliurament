@@ -128,6 +128,67 @@ export function deleteStudent(data, id) {
   };
 }
 
+// --- practices: validation and immutable snapshot transforms ---
+
+// true only for a real YYYY-MM-DD calendar date: month 13, day 30 of a
+// February and similar impossible dates fail because the round-trip through
+// Date.UTC would shift the day.
+function isRealIsoDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+// null when the body is usable: title is a non-empty trimmed string and
+// dueDate is a real YYYY-MM-DD calendar date. Otherwise, an error message.
+export function validatePractice({ title, dueDate } = {}) {
+  if (typeof title !== "string" || title.trim().length === 0) {
+    return "El títol no pot ser buit.";
+  }
+  if (!isRealIsoDate(dueDate)) {
+    return "La data límit no és vàlida.";
+  }
+  return null;
+}
+
+// New data object with the practice appended (id = max(id) + 1). The input is
+// never mutated: arrays and objects are rebuilt, never modified in place.
+export function addPractice(data, { title, dueDate }) {
+  const practices = [...(data.practices ?? [])];
+  practices.push({ id: nextId(practices), title: title.trim(), dueDate });
+  return { ...data, practices };
+}
+
+// New data object with the practice's title and dueDate replaced, or null
+// when no practice has that id.
+export function updatePractice(data, id, { title, dueDate }) {
+  const practices = data.practices ?? [];
+  if (!practices.some((practice) => practice.id === id)) return null;
+  return {
+    ...data,
+    practices: practices.map((practice) =>
+      practice.id === id ? { ...practice, title: title.trim(), dueDate } : practice
+    ),
+  };
+}
+
+// New data object without the practice and without its deliveries (cascade),
+// or null when no practice has that id.
+export function deletePractice(data, id) {
+  const practices = data.practices ?? [];
+  if (!practices.some((practice) => practice.id === id)) return null;
+  return {
+    ...data,
+    practices: practices.filter((practice) => practice.id !== id),
+    deliveries: (data.deliveries ?? []).filter((entry) => entry.practiceId !== id),
+  };
+}
+
 // Build the grid from a snapshot: one row per student, one cell per practice.
 // The grid also carries the snapshot and each row its student, so the page
 // can derive totals with studentTotals / practiceStats without extra fetches.

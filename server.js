@@ -10,9 +10,13 @@ import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
+  addPractice,
   addStudent,
+  deletePractice,
   deleteStudent,
+  updatePractice,
   updateStudent,
+  validatePractice,
   validateStudent,
 } from "./webs/lliuraments.js";
 
@@ -75,24 +79,26 @@ function createWriteQueue() {
   };
 }
 
-// Student routes: /api/students (POST) and /api/students/{id} (PATCH, DELETE).
-// Each accepted method maps to one pure transform from webs/lliuraments.js;
-// the whole read-modify-write runs inside the write queue, one request at a
-// time, and persists through a .tmp file renamed over the original.
-function handleStudents({ req, res, pathname, dataFile, queue }) {
-  const match = /^\/api\/students(?:\/(\d+))?$/.exec(pathname);
+// Collection routes, shared by students (/api/students, /api/students/{id})
+// and practices (/api/practices, /api/practices/{id}): POST creates, PATCH
+// and DELETE act on one id. Each accepted method maps to one pure transform
+// from webs/lliuraments.js; the whole read-modify-write runs inside the
+// write queue, one request at a time, and persists through a .tmp file
+// renamed over the original.
+function handleCollection({ req, res, pathname, dataFile, queue, resource, transforms, notFound }) {
+  const match = new RegExp(`^/api/${resource}(?:/(\\d+))?$`).exec(pathname);
   if (!match) return false;
   const id = match[1] === undefined ? null : Number(match[1]);
 
   let mutate = null;
   let status = 200;
-  if (req.method === "POST" && id === null) {
+  if (req.method === "POST" && id === null && transforms.create) {
     status = 201;
-    mutate = (data, payload) => addStudent(data, payload);
-  } else if (req.method === "PATCH" && id !== null) {
-    mutate = (data, payload) => updateStudent(data, id, payload);
-  } else if (req.method === "DELETE" && id !== null) {
-    mutate = (data) => deleteStudent(data, id);
+    mutate = (data, payload) => transforms.create(data, payload);
+  } else if (req.method === "PATCH" && id !== null && transforms.update) {
+    mutate = (data, payload) => transforms.update(data, id, payload);
+  } else if (req.method === "DELETE" && id !== null && transforms.remove) {
+    mutate = (data) => transforms.remove(data, id);
   }
   if (mutate === null) {
     sendJson(res, 405, { error: "Mètode no permès." });
@@ -113,7 +119,7 @@ function handleStudents({ req, res, pathname, dataFile, queue }) {
         if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
           throw { status: 400, message: "Cos de sol·licitud no vàlid." };
         }
-        const problem = validateStudent(parsed);
+        const problem = transforms.validate(parsed);
         if (problem) throw { status: 400, message: problem };
         payload = parsed;
       }
@@ -126,7 +132,7 @@ function handleStudents({ req, res, pathname, dataFile, queue }) {
       }
 
       const next = mutate(data, payload);
-      if (next === null) throw { status: 404, message: "Alumne desconegut." };
+      if (next === null) throw { status: 404, message: notFound };
 
       writeFileSync(`${dataFile}.tmp`, JSON.stringify(next, null, 2));
       renameSync(`${dataFile}.tmp`, dataFile);
@@ -142,6 +148,20 @@ function handleStudents({ req, res, pathname, dataFile, queue }) {
     });
   return true;
 }
+
+const STUDENT_ROUTES = {
+  validate: validateStudent,
+  create: addStudent,
+  update: updateStudent,
+  remove: deleteStudent,
+};
+
+const PRACTICE_ROUTES = {
+  validate: validatePractice,
+  create: addPractice,
+  update: updatePractice,
+  remove: deletePractice,
+};
 
 async function handleRequest(req, res, context) {
   const { pathname } = new URL(req.url, "http://localhost");
@@ -170,7 +190,31 @@ async function handleRequest(req, res, context) {
   }
 
   if (pathname.startsWith("/api/students")) {
-    if (handleStudents({ req, res, pathname, ...context })) return;
+    const handled = handleCollection({
+      req,
+      res,
+      pathname,
+      ...context,
+      resource: "students",
+      transforms: STUDENT_ROUTES,
+      notFound: "Alumne desconegut.",
+    });
+    if (handled) return;
+    sendJson(res, 404, { error: "Ruta desconeguda." });
+    return;
+  }
+
+  if (pathname.startsWith("/api/practices")) {
+    const handled = handleCollection({
+      req,
+      res,
+      pathname,
+      ...context,
+      resource: "practices",
+      transforms: PRACTICE_ROUTES,
+      notFound: "Pràctica desconeguda.",
+    });
+    if (handled) return;
     sendJson(res, 404, { error: "Ruta desconeguda." });
     return;
   }

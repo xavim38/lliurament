@@ -4,14 +4,18 @@ import test from "node:test";
 import assert from "node:assert";
 
 import {
+  addPractice,
   addStudent,
   buildGrid,
+  deletePractice,
   deleteStudent,
   deliveryState,
   formatDate,
   practiceStats,
   studentTotals,
+  updatePractice,
   updateStudent,
+  validatePractice,
   validateStudent,
 } from "../webs/lliuraments.js";
 
@@ -338,4 +342,132 @@ test("deleteStudent: an unknown id yields null", () => {
     deliveries: [{ studentId: 1, practiceId: 1, date: "2026-10-12" }],
   };
   assert.strictEqual(deleteStudent(data, 99), null);
+});
+
+// --- practices: validatePractice / addPractice / updatePractice / deletePractice ---
+
+test("validatePractice: a valid title and due date yield null", () => {
+  assert.strictEqual(validatePractice({ title: "Matrius", dueDate: "2026-12-04" }), null);
+});
+
+test("validatePractice: a blank or missing title is an error", () => {
+  assert.strictEqual(typeof validatePractice({ title: "", dueDate: "2026-12-04" }), "string");
+  assert.strictEqual(typeof validatePractice({ title: "   ", dueDate: "2026-12-04" }), "string");
+  assert.strictEqual(typeof validatePractice({ dueDate: "2026-12-04" }), "string");
+});
+
+test("validatePractice: a malformed due date is an error", () => {
+  // Month 13 and day 30 of a 28-day February are not real calendar dates,
+  // and neither are wrong types or shapes.
+  assert.strictEqual(typeof validatePractice({ title: "Matrius", dueDate: "2026-13-01" }), "string");
+  assert.strictEqual(typeof validatePractice({ title: "Matrius", dueDate: "2026-02-30" }), "string");
+  assert.strictEqual(typeof validatePractice({ title: "Matrius", dueDate: "2026-12-4" }), "string");
+  assert.strictEqual(typeof validatePractice({ title: "Matrius", dueDate: 20261204 }), "string");
+  assert.strictEqual(typeof validatePractice({ title: "Matrius" }), "string");
+});
+
+test("addPractice: appends the practice with id = max(id) + 1 and does not mutate the input", () => {
+  const data = {
+    practices: [
+      { id: 1, title: "A", dueDate: "2026-10-14" },
+      { id: 7, title: "B", dueDate: "2026-11-06" },
+    ],
+    students: [],
+    deliveries: [],
+  };
+  const frozen = structuredClone(data);
+  const next = addPractice(data, { title: "C", dueDate: "2026-12-04" });
+
+  // The input object is not mutated and the new practice takes max(id) + 1.
+  assert.deepStrictEqual(data, frozen);
+  assert.deepStrictEqual(next.practices[next.practices.length - 1], {
+    id: 8,
+    title: "C",
+    dueDate: "2026-12-04",
+  });
+});
+
+test("addPractice: after a deletion the new id is max(id) + 1, never reused", () => {
+  const data = {
+    practices: [
+      { id: 1, title: "A", dueDate: "2026-10-14" },
+      { id: 2, title: "B", dueDate: "2026-11-06" },
+      { id: 3, title: "C", dueDate: "2026-12-04" },
+    ],
+    students: [],
+    deliveries: [],
+  };
+  const withoutB = deletePractice(data, 2);
+  const next = addPractice(withoutB, { title: "D", dueDate: "2027-01-10" });
+
+  // max(id) is still 3 even though practice 2 is gone: the new id is 4.
+  assert.strictEqual(next.practices[next.practices.length - 1].id, 4);
+});
+
+test("updatePractice: replaces title and dueDate and returns a new object", () => {
+  const data = {
+    practices: [{ id: 1, title: "A", dueDate: "2026-10-14" }],
+    students: [],
+    deliveries: [],
+  };
+  const next = updatePractice(data, 1, { title: "A nova", dueDate: "2026-11-30" });
+
+  assert.notStrictEqual(next, data);
+  assert.deepStrictEqual(next.practices, [{ id: 1, title: "A nova", dueDate: "2026-11-30" }]);
+  // The input is not mutated.
+  assert.strictEqual(data.practices[0].dueDate, "2026-10-14");
+});
+
+test("updatePractice: an unknown id yields null", () => {
+  const data = {
+    practices: [{ id: 1, title: "A", dueDate: "2026-10-14" }],
+    students: [],
+    deliveries: [],
+  };
+  assert.strictEqual(updatePractice(data, 99, { title: "B", dueDate: "2026-11-06" }), null);
+});
+
+test("updatePractice: moving the due date re-derives the state of a delivery", () => {
+  const data = {
+    practices: [{ id: 1, title: "A", dueDate: "2026-10-14" }],
+    students: [{ id: 1, name: "Aina", group: "2DAM-A" }],
+    deliveries: [{ studentId: 1, practiceId: 1, date: "2026-10-12" }],
+  };
+  // On time against the original due date.
+  assert.strictEqual(deliveryState(data.deliveries[0], data.practices[0]), "Lliurat");
+
+  // Moving the due date before the delivery date makes it late.
+  const next = updatePractice(data, 1, { title: "A", dueDate: "2026-10-01" });
+  assert.strictEqual(deliveryState(next.deliveries[0], next.practices[0]), "Tard");
+});
+
+test("deletePractice: removes the practice and cascades to its deliveries", () => {
+  const data = {
+    practices: [
+      { id: 1, title: "A", dueDate: "2026-10-14" },
+      { id: 2, title: "B", dueDate: "2026-11-06" },
+    ],
+    students: [{ id: 1, name: "Aina", group: "2DAM-A" }],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-10-12" },
+      { studentId: 1, practiceId: 2, date: "2026-11-01" },
+    ],
+  };
+  const next = deletePractice(data, 1);
+
+  assert.notStrictEqual(next, data);
+  assert.deepStrictEqual(next.practices, [{ id: 2, title: "B", dueDate: "2026-11-06" }]);
+  // Only A's delivery goes with it; the one for B stays.
+  assert.deepStrictEqual(next.deliveries, [
+    { studentId: 1, practiceId: 2, date: "2026-11-01" },
+  ]);
+});
+
+test("deletePractice: an unknown id yields null", () => {
+  const data = {
+    practices: [{ id: 1, title: "A", dueDate: "2026-10-14" }],
+    students: [],
+    deliveries: [{ studentId: 1, practiceId: 1, date: "2026-10-12" }],
+  };
+  assert.strictEqual(deletePractice(data, 99), null);
 });
