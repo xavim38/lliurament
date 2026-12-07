@@ -1,15 +1,9 @@
 // DOM code: fetches the snapshot from the API and renders the grid.
 // All data text is inserted with textContent, never innerHTML.
 
-import { buildGrid } from "./lliuraments.js";
+import { buildGrid, formatDate, practiceStats, studentTotals } from "./lliuraments.js";
 
 const gridRoot = document.getElementById("grid");
-
-// "2026-10-12" → "12/10/2026" (DD/MM/AAAA for the user).
-function formatDate(isoDate) {
-  const [year, month, day] = isoDate.split("-");
-  return `${day}/${month}/${year}`;
-}
 
 function renderMessage(text) {
   gridRoot.replaceChildren();
@@ -17,6 +11,14 @@ function renderMessage(text) {
   message.className = "message";
   message.textContent = text;
   gridRoot.append(message);
+}
+
+// "Falta N dia" / "Falten N dies" / "Avui" / "N dies de retard".
+function daysText(daysLeft) {
+  if (daysLeft === 0) return "Avui";
+  if (daysLeft > 0) return `Falta${daysLeft === 1 ? "" : "n"} ${daysLeft} dia${daysLeft === 1 ? "" : "s"}`;
+  const late = Math.abs(daysLeft);
+  return `${late} dia${late === 1 ? "" : "s"} de retard`;
 }
 
 function renderGrid(grid) {
@@ -30,7 +32,21 @@ function renderGrid(grid) {
   for (const practice of grid.practices) {
     const th = document.createElement("th");
     th.scope = "col";
-    th.textContent = practice.title;
+
+    const title = document.createElement("span");
+    title.className = "practice-title";
+    title.textContent = practice.title;
+
+    const date = document.createElement("span");
+    date.className = "date";
+    date.textContent = formatDate(practice.dueDate);
+
+    const { percent, daysLeft } = practiceStats(grid.data, practice);
+    const meta = document.createElement("span");
+    meta.className = "practice-meta";
+    meta.textContent = `${percent}% · ${daysText(daysLeft)}`;
+
+    th.append(title, " ", date, " ", meta);
     headRow.append(th);
   }
   head.append(headRow);
@@ -43,6 +59,13 @@ function renderGrid(grid) {
     name.scope = "row";
     name.textContent = row.name;
     tr.append(name);
+
+    const totals = studentTotals(grid.data, row.student);
+    const totalsCell = document.createElement("th");
+    totalsCell.scope = "row";
+    totalsCell.className = "totals";
+    totalsCell.textContent = `Fets: ${totals.done} · Tard: ${totals.late} · Pents: ${totals.pending}`;
+    tr.append(totalsCell);
 
     for (const cell of row.cells) {
       const practice = grid.practices.find((p) => p.id === cell.practiceId);

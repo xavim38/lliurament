@@ -169,6 +169,31 @@ td {
   font-size: 0.8125rem;
 }
 
+thead th.corner {
+  width: 140px;
+}
+
+.practice-title {
+  white-space: normal;
+}
+
+/* One line of small text under the practice title: % and days. */
+.practice-meta {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+/* Per-student totals column, right after the name. */
+th.totals {
+  width: 190px;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  text-align: end;
+}
+
 /* Mobile: the table becomes one card per student, labelled by data-label. */
 @media (max-width: 699px) {
   header,
@@ -193,7 +218,9 @@ td {
     display: block;
   }
 
-  thead th.corner {
+  /* Only the practice headers show: the corner and the totals are hidden. */
+  thead th.corner,
+  thead th.totals {
     display: none;
   }
 
@@ -219,6 +246,11 @@ td {
     max-width: none;
     padding: var(--space-2) var(--space-3);
     white-space: normal;
+  }
+
+  /* The totals line shows on mobile too, under the name. */
+  tbody th.totals {
+    text-align: start;
   }
 
   td {

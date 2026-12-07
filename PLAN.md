@@ -80,14 +80,15 @@ Errors share one envelope: `{ "error": { "code": "CONFLICT", "message": "…" } 
 - That the confirm dialog actually blocks an accidental undo, and that a rejected mutation rolls the cell back with a visible message.
 - That the JSON file survives a Ctrl-C mid-write and a restart with data intact.
 
-## The six features, in build order
+## The seven features, in build order
 
 1. **Read-only grid** — the teacher starts the server, opens `http://localhost:3000` and sees the student × practice table with each cell already coloured on time / late / pending, with nothing editable yet.
 2. **Derived totals** — the teacher reads, on each row, how many practices that student has submitted, submitted late and still pending, and in each column header the submission percentage and the days left until the deadline (or how many days it is overdue).
 3. **Students** — the teacher adds a student (name + group), renames or moves one, and deletes one, with the row and its totals redrawing immediately.
 4. **Practices** — the teacher adds a practice (title + due date), edits either field, and deletes one, and the affected column recolours instantly because statuses are derived from the due date.
 5. **Marking a submission** — the teacher clicks an empty cell, picks the date, and the cell becomes a locked, read-only chip showing that date, which a reload confirms is persisted.
-6. **Undoing and finishing** — the teacher undoes a marked submission with a button that asks for confirmation first, and uses the whole thing comfortably on a phone: sticky header and name column, status text next to the colour, and a message whenever a change is saved or refused.
+6. **Undoing a submission** — the teacher undoes a marked submission with an `Esborra` button that asks for confirmation first; the cell goes back to pending and can be marked again.
+7. **Mobile and feedback** — the teacher uses the whole thing comfortably on a phone: horizontal scroll with the student name and status column pinned, status text next to the colour, and a message whenever a change is saved or refused.
 
 ## Three things to settle before building
 
@@ -98,5 +99,9 @@ Errors share one envelope: `{ "error": { "code": "CONFLICT", "message": "…" } 
 ## Tasks
 
 - 1:[done] T01 — Read-only grid — `tasks/T01-read-only-grid.md`
-- 2:[ready] T02 — Derived totals — `tasks/T02-derived-totals.md` (depends on T01)
-- 3:[backlog] T03 — Students — `tasks/T03-students.md` (depends on T01 and T02)
+- 2:[done] T02 — Derived totals — `tasks/T02-derived-totals.md` (depends on T01)
+- 3:[ready] T03 — Students — `tasks/T03-students.md` (depends on T01 and T02)
+- 4:[ready] T04 — Practices — `tasks/T04-practices.md` (depends on T01 and T02)
+- 5:[backlog] T05 — Marking a submission — `tasks/T05-marking-a-submission.md` (depends on T01, T02, T03 and T04)
+- 6:[backlog] T06 — Undoing a submission — `tasks/T06-undoing-a-submission.md` (depends on T05)
+- 7:[backlog] T07 — Mobile and feedback — `tasks/T07-mobile-and-feedback.md` (depends on T05 and T06)
