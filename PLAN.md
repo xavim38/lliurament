@@ -7,33 +7,26 @@ A single-teacher, no-login web app to track a group's project submissions: one r
 ## Folder structure
 
 ```
-server.js                 # entry point: static file serving + /api routing (thin, no business rules)
-server/
-  store.js                # load/save data/lliuraments.json (atomic write, single-process safe)
-  validate.js             # server-side input checks (required fields, date format, unknown ids)
-  handlers.js             # one function per /api route, returns { status, body }
+server.js                 # entry point: static file serving + /api routing (Node built-ins only: node:http, node:fs, node:path…)
 webs/
   index.html              # the single page
-  css/app.css             # layout, states, mobile breakpoint, prefers-reduced-motion
-  js/
-    main.js               # boot: fetch snapshot, wire events, re-render after each mutation
-    domain.js             # PURE logic: status, per-student counts, per-practice % and days left
-    table.js              # PURE view-model (arrays/strings out) + DOM rendering
-    api.js                # thin fetch wrapper (browser only)
-  test/                   # node --test discovers *.test.js here (no test deps, no runner config)
-    domain.test.js
-    validate.test.js
-    store.test.js
-    api.test.js           # boots server.js on an ephemeral port, drives /api with fetch
+  styles.css              # ALL styles (no style attributes in HTML, no styles from JS)
+  main.js                 # DOM code: fetch snapshot, wire events, re-render after each mutation
+  lliuraments.js          # PURE app logic (ESM module used by the page, the server and the tests)
+tests/
+  lliuraments.test.mjs    # logic tests (node:test + node:assert)
+  api.test.mjs            # API tests: createServer on port 0 with a temp copy of the data
 data/
-  lliuraments.json        # the data file (gitignored; see open questions)
+  lliuraments.json        # the data file (see open questions)
 package.json              # { type: module, scripts: { start, test } }
 ```
 
+No web file goes at the repository root: everything the browser loads lives in `webs/`. `server.js` serves the files in `webs/` and a JSON API under `/api`. The page gets its data with `fetch("/api/data", { cache: "no-store" })` and saves every change through the API: it never reads the JSON file directly and carries no data written into its code or HTML.
+
 Two decisions worth confirming:
 
-1. **Shared logic lives in `webs/js/` and is imported by `server.js` too.** `domain.js` is ESM loaded by the browser via `<script type="module">` *and* imported directly by the Node tests — one copy of the status/percentage rules, no duplication. `table.js` keeps its view-model builder pure (returns data, not DOM) so it is testable too.
-2. **`package.json` sets `"type": "module"`** so `.js` is ESM in both runtimes. `npm start` → `node server.js`, `npm test` → `node --test webs/test/`.
+1. **Shared logic lives in `webs/lliuraments.js` and is imported by `server.js` too.** It is an ES module loaded by the browser via `<script type="module">` *and* imported directly by Node and the tests — one copy of the status/percentage rules, no duplication. It stays pure (data in, data out, no DOM) and separate from the DOM code in `main.js` and from the server.
+2. **`package.json` sets `"type": "module"`** so `.js` is ESM in both runtimes. `npm start` → `node server.js`, `npm test` → `node --test` (it discovers the `*.test.mjs` files in `tests/`).
 
 ## Data model
 
@@ -101,3 +94,9 @@ Errors share one envelope: `{ "error": { "code": "CONFLICT", "message": "…" } 
 1. **`data/` in git or not?** I'd gitignore it (it's the teacher's data, not source) and ship a `data/lliuraments.example.json` seed instead — tell me if you'd rather commit the real file.
 2. **Undo = delete the row, or keep the date and flag it?** I'd delete it, so an undone cell goes back to *pending* and can be re-marked (which is what makes the 409 rule testable).
 3. **`group`** — free text per student, or a fixed list you pick from? Free text is one less thing to configure; a fixed list gives you per-group filtering later.
+
+## Tasks
+
+- 1:[done] T01 — Read-only grid — `tasks/T01-read-only-grid.md`
+- 2:[ready] T02 — Derived totals — `tasks/T02-derived-totals.md` (depends on T01)
+- 3:[backlog] T03 — Students — `tasks/T03-students.md` (depends on T01 and T02)

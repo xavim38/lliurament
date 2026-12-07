@@ -1,0 +1,237 @@
+/* Lliuraments — all styles live here (no style attributes, no JS-set styles). */
+
+:root {
+  /* Colors */
+  --color-bg: #f3f4f6;
+  --color-card: #ffffff;
+  --color-border: #e5e7eb;
+  --color-text: #1f2937;
+  --color-muted: #4b5563;
+  --color-done-bg: #dcfce7;
+  --color-done-text: #14532d;
+  --color-late-bg: #fef3c7;
+  --color-late-text: #92400e;
+  --color-pending-bg: #e5e7eb;
+  --color-pending-text: #374151;
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  /* Radii */
+  --radius-card: 12px;
+  --radius-badge: 6px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+header,
+main,
+footer {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+}
+
+header,
+footer {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+header {
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+header h1 {
+  margin: var(--space-1) 0;
+  font-size: 1.5rem;
+}
+
+main {
+  padding-top: var(--space-5);
+  padding-bottom: var(--space-5);
+}
+
+.card {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+}
+
+section h2 {
+  font-size: 1.125rem;
+  margin: 0 0 var(--space-3);
+}
+
+footer {
+  margin-bottom: var(--space-5);
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+footer p {
+  margin: var(--space-1) 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.message {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+/* Dense table: one line per row, state and date side by side. */
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+thead th {
+  max-width: 200px;
+  white-space: normal;
+  font-size: 0.875rem;
+}
+
+tbody tr {
+  min-height: 56px;
+}
+
+tbody tr:last-child th,
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody th[scope="row"] {
+  max-width: 280px;
+  font-weight: 600;
+}
+
+td {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.badge {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-badge);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.badge-lliurat {
+  background: var(--color-done-bg);
+  color: var(--color-done-text);
+}
+
+.badge-tard {
+  background: var(--color-late-bg);
+  color: var(--color-late-text);
+}
+
+.badge-pendent {
+  background: var(--color-pending-bg);
+  color: var(--color-pending-text);
+}
+
+.date {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+/* Mobile: the table becomes one card per student, labelled by data-label. */
+@media (max-width: 699px) {
+  header,
+  main,
+  footer {
+    padding-inline: var(--space-3);
+  }
+
+  table {
+    display: block;
+  }
+
+  thead {
+    display: block;
+  }
+
+  thead tr {
+    display: block;
+  }
+
+  thead th {
+    display: block;
+  }
+
+  thead th.corner {
+    display: none;
+  }
+
+  tbody {
+    display: block;
+  }
+
+  tbody tr {
+    display: block;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    margin: var(--space-3) 0;
+    padding: var(--space-2) 0;
+  }
+
+  tbody th,
+  tbody td {
+    display: block;
+    border-bottom: 0;
+  }
+
+  tbody th[scope="row"] {
+    max-width: none;
+    padding: var(--space-2) var(--space-3);
+    white-space: normal;
+  }
+
+  td {
+    padding: var(--space-2) var(--space-3);
+    text-align: end;
+  }
+
+  td::before {
+    content: attr(data-label);
+    float: inline-start;
+    max-width: 50%;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    white-space: normal;
+  }
+}
