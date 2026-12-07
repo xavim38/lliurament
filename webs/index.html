@@ -14,6 +14,20 @@
       <section aria-labelledby="grid-title">
         <h2 id="grid-title">Taula de lliuraments</h2>
         <div id="grid" class="card" aria-live="polite"></div>
+        <p id="grid-message" class="message" role="status" hidden></p>
+      </section>
+      <section aria-labelledby="student-form-title">
+        <h2 id="student-form-title">Alumnes</h2>
+        <form id="student-form" class="card" aria-labelledby="student-form-title">
+          <div class="form-fields">
+            <label for="student-name">Nom</label>
+            <input id="student-name" name="student-name" type="text" autocomplete="off" required />
+            <label for="student-group">Grup</label>
+            <input id="student-group" name="student-group" type="text" autocomplete="off" />
+            <button id="student-add" type="submit" class="primary-action">Afegeix alumne</button>
+          </div>
+          <p id="student-form-message" class="message" role="status" hidden></p>
+        </form>
       </section>
     </main>
     <footer class="page-footer">

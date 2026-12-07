@@ -1,17 +1,21 @@
-// DOM code: fetches the snapshot from the API and renders the grid.
-// All data text is inserted with textContent, never innerHTML.
+// DOM code: fetches the snapshot from the API and renders the grid, and sends
+// every student change (add, rename/move, delete) to the API. After a
+// successful write the page re-renders from the snapshot the server answers —
+// it never edits its own copy of the data. All text goes through textContent.
 
 import { buildGrid, formatDate, practiceStats, studentTotals } from "./lliuraments.js";
 
 const gridRoot = document.getElementById("grid");
+const gridMessage = document.getElementById("grid-message");
+const studentForm = document.getElementById("student-form");
+const nameInput = document.getElementById("student-name");
+const groupInput = document.getElementById("student-group");
+const formMessage = document.getElementById("student-form-message");
 
-function renderMessage(text) {
-  gridRoot.replaceChildren();
-  const message = document.createElement("p");
-  message.className = "message";
-  message.textContent = text;
-  gridRoot.append(message);
-}
+// The page's only state: the last snapshot the server returned, plus the id
+// of the student whose row currently shows the inline edit form (or null).
+let data = null;
+let editingId = null;
 
 // "Falta N dia" / "Falten N dies" / "Avui" / "N dies de retard".
 function daysText(daysLeft) {
@@ -21,7 +25,118 @@ function daysText(daysLeft) {
   return `${late} dia${late === 1 ? "" : "s"} de retard`;
 }
 
-function renderGrid(grid) {
+// The status line under the table: it shows next to the table, never
+// replacing it, so a failed request leaves the table's content untouched.
+function showMessage(text) {
+  gridMessage.hidden = false;
+  gridMessage.textContent = text;
+}
+
+function clearMessage() {
+  gridMessage.hidden = true;
+  gridMessage.textContent = "";
+}
+
+// Small text-only button without background or border (styled in styles.css).
+function makeButton(label, className, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.textContent = label;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+// Inline edit of one student: a small form (name + group, prefilled) that
+// sends PATCH on submit.
+function buildEditForm(student) {
+  const form = document.createElement("form");
+  form.className = "edit-form";
+
+  const nameLabel = document.createElement("label");
+  nameLabel.textContent = "Nom";
+  nameLabel.htmlFor = `edit-name-${student.id}`;
+  const nameField = document.createElement("input");
+  nameField.id = `edit-name-${student.id}`;
+  nameField.type = "text";
+  nameField.required = true;
+  nameField.value = student.name;
+
+  const groupLabel = document.createElement("label");
+  groupLabel.textContent = "Grup";
+  groupLabel.htmlFor = `edit-group-${student.id}`;
+  const groupField = document.createElement("input");
+  groupField.id = `edit-group-${student.id}`;
+  groupField.type = "text";
+  groupField.value = student.group ?? "";
+
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "primary-action";
+  save.textContent = "Desa";
+
+  const cancel = makeButton("Cancel·la", "row-action", () => {
+    editingId = null;
+    renderGrid(data);
+  });
+
+  form.append(nameLabel, nameField, groupLabel, groupField, save, cancel);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = nameField.value.trim();
+    if (name.length === 0) {
+      showMessage("El nom no pot ser buit.");
+      return;
+    }
+    void applyChange(
+      apiRequest("PATCH", `/api/students/${student.id}`, {
+        name,
+        group: groupField.value.trim(),
+      })
+    );
+  });
+
+  return form;
+}
+
+// The student-name cell: the name and, on the same line next to the name,
+// the row actions (or the open edit form).
+function renderNameCell(row) {
+  const name = document.createElement("th");
+  name.scope = "row";
+
+  if (editingId === row.student.id) {
+    name.append(buildEditForm(row.student));
+    return name;
+  }
+
+  const text = document.createElement("span");
+  text.className = "student-name";
+  text.textContent = row.name;
+
+  const editButton = makeButton("Edita", "row-action", () => {
+    editingId = row.student.id;
+    renderGrid(data);
+  });
+  const deleteButton = makeButton("Esborra", "row-action row-action-danger", () => {
+    if (window.confirm(`Segur que vols esborrar ${row.name} i els seus lliuraments?`)) {
+      void removeStudent(row.student);
+    }
+  });
+
+  name.append(text, " ", editButton, " ", deleteButton);
+  return name;
+}
+
+function renderGrid(snapshot) {
+  const grid = buildGrid(snapshot);
+
+  if (grid.practices.length === 0 || grid.rows.length === 0) {
+    gridRoot.replaceChildren();
+    showMessage("Encara no hi ha dades.");
+    return;
+  }
+
   const table = document.createElement("table");
 
   const head = document.createElement("thead");
@@ -55,10 +170,7 @@ function renderGrid(grid) {
   for (const row of grid.rows) {
     const tr = document.createElement("tr");
 
-    const name = document.createElement("th");
-    name.scope = "row";
-    name.textContent = row.name;
-    tr.append(name);
+    tr.append(renderNameCell(row));
 
     const totals = studentTotals(grid.data, row.student);
     const totalsCell = document.createElement("th");
@@ -92,23 +204,85 @@ function renderGrid(grid) {
   }
 
   table.append(head, body);
+  clearMessage();
   gridRoot.replaceChildren(table);
 }
 
-async function loadData() {
+// One round-trip to the API. Resolves to { ok, data } on success or to
+// { ok: false, message } on failure (a non-2xx answer or an unreachable
+// server); on failure nothing changes.
+async function apiRequest(method, url, body) {
   try {
-    const response = await fetch("/api/data", { cache: "no-store" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    const grid = buildGrid(data);
-    if (grid.practices.length === 0 || grid.rows.length === 0) {
-      renderMessage("Encara no hi ha dades.");
-      return;
+    const response = await fetch(url, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      let message = `Error ${response.status}.`;
+      try {
+        const failure = await response.json();
+        if (failure && typeof failure.error === "string") message = failure.error;
+      } catch {
+        // A body that is not JSON keeps the generic message.
+      }
+      return { ok: false, message };
     }
-    renderGrid(grid);
+    return { ok: true, data: await response.json() };
   } catch {
-    renderMessage("No s'han pogut carregar les dades.");
+    return { ok: false, message: "El servidor no respon." };
   }
+}
+
+// After a successful write the table re-renders from the snapshot the server
+// returned; the previous content stays untouched when the request fails.
+async function applyChange(promise) {
+  const result = await promise;
+  if (result.ok) {
+    data = result.data;
+    editingId = null;
+    renderGrid(data);
+    return true;
+  }
+  showMessage(result.message);
+  return false;
+}
+
+async function removeStudent(student) {
+  await applyChange(apiRequest("DELETE", `/api/students/${student.id}`));
+}
+
+// The add form sits after the table: submit sends POST and re-renders from
+// the snapshot the server answers.
+studentForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = nameInput.value.trim();
+  if (name.length === 0) {
+    formMessage.hidden = false;
+    formMessage.textContent = "El nom no pot ser buit.";
+    return;
+  }
+  const added = await applyChange(
+    apiRequest("POST", "/api/students", { name, group: groupInput.value.trim() })
+  );
+  if (added) {
+    studentForm.reset();
+    nameInput.focus();
+    formMessage.hidden = true;
+    formMessage.textContent = "";
+  }
+});
+
+async function loadData() {
+  const result = await apiRequest("GET", "/api/data");
+  if (!result.ok) {
+    gridRoot.replaceChildren();
+    showMessage("No s'han pogut carregar les dades.");
+    return;
+  }
+  data = result.data;
+  renderGrid(data);
 }
 
 loadData();

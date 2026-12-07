@@ -70,6 +70,64 @@ export function practiceStats(data, practice, today = todayIso()) {
   };
 }
 
+// --- students: validation and immutable snapshot transforms ---
+
+// null when the body is usable: name is a non-empty trimmed string and group,
+// if present, is a string (empty group is allowed). Otherwise, an error message.
+export function validateStudent({ name, group } = {}) {
+  if (typeof name !== "string" || name.trim().length === 0) {
+    return "El nom no pot ser buit.";
+  }
+  if (group !== undefined && group !== null && typeof group !== "string") {
+    return "El grup no és vàlid.";
+  }
+  return null;
+}
+
+// Next free id in a collection: max(id) + 1, so ids are never reused.
+function nextId(collection) {
+  return collection.reduce((max, item) => (item.id > max ? item.id : max), 0) + 1;
+}
+
+// New data object with the student appended (id = max(id) + 1). The input is
+// never mutated: arrays and objects are rebuilt, never modified in place.
+export function addStudent(data, { name, group } = {}) {
+  const students = [...(data.students ?? [])];
+  students.push({
+    id: nextId(students),
+    name: name.trim(),
+    group: (group ?? "").trim(),
+  });
+  return { ...data, students };
+}
+
+// New data object with the student's name and group replaced, or null when no
+// student has that id.
+export function updateStudent(data, id, { name, group } = {}) {
+  const students = data.students ?? [];
+  if (!students.some((student) => student.id === id)) return null;
+  return {
+    ...data,
+    students: students.map((student) =>
+      student.id === id
+        ? { ...student, name: name.trim(), group: (group ?? "").trim() }
+        : student
+    ),
+  };
+}
+
+// New data object without the student and without its deliveries (cascade),
+// or null when no student has that id.
+export function deleteStudent(data, id) {
+  const students = data.students ?? [];
+  if (!students.some((student) => student.id === id)) return null;
+  return {
+    ...data,
+    students: students.filter((student) => student.id !== id),
+    deliveries: (data.deliveries ?? []).filter((entry) => entry.studentId !== id),
+  };
+}
+
 // Build the grid from a snapshot: one row per student, one cell per practice.
 // The grid also carries the snapshot and each row its student, so the page
 // can derive totals with studentTotals / practiceStats without extra fetches.

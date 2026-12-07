@@ -4,11 +4,15 @@ import test from "node:test";
 import assert from "node:assert";
 
 import {
+  addStudent,
   buildGrid,
+  deleteStudent,
   deliveryState,
   formatDate,
   practiceStats,
   studentTotals,
+  updateStudent,
+  validateStudent,
 } from "../webs/lliuraments.js";
 
 const practice = { id: 1, title: "Assembler", dueDate: "2026-10-14" };
@@ -204,4 +208,134 @@ test("practiceStats: month and year boundaries count real calendar days", () => 
 test("formatDate: YYYY-MM-DD becomes DD/MM/AAAA", () => {
   assert.strictEqual(formatDate("2026-03-05"), "05/03/2026");
   assert.strictEqual(formatDate("2026-12-04"), "04/12/2026");
+});
+
+// --- students: validateStudent / addStudent / updateStudent / deleteStudent ---
+
+test("validateStudent: a non-empty trimmed name is valid", () => {
+  assert.strictEqual(validateStudent({ name: "Aina Ferrer", group: "2DAM-A" }), null);
+  // The group is free text and may be empty.
+  assert.strictEqual(validateStudent({ name: "Aina Ferrer", group: "" }), null);
+});
+
+test("validateStudent: a blank name is an error", () => {
+  assert.strictEqual(typeof validateStudent({ name: "", group: "2DAM-A" }), "string");
+  assert.strictEqual(typeof validateStudent({ name: "   ", group: "2DAM-A" }), "string");
+});
+
+test("validateStudent: a missing name is an error", () => {
+  assert.strictEqual(typeof validateStudent({ group: "2DAM-A" }), "string");
+  assert.strictEqual(typeof validateStudent({}), "string");
+  assert.strictEqual(typeof validateStudent(), "string");
+});
+
+test("addStudent: appends the student with id = max(id) + 1", () => {
+  const data = {
+    practices: [],
+    students: [
+      { id: 1, name: "Aina Ferrer Roig", group: "2DAM-A" },
+      { id: 7, name: "Marc Solà Puig", group: "2DAM-A" },
+    ],
+    deliveries: [],
+  };
+  const next = addStudent(data, { name: "Laia Bosch Vidal", group: "2DAM-B" });
+
+  assert.strictEqual(next.students.length, 3);
+  assert.deepStrictEqual(next.students[2], {
+    id: 8,
+    name: "Laia Bosch Vidal",
+    group: "2DAM-B",
+  });
+});
+
+test("addStudent: after a deletion the new id is max(id) + 1, never reused", () => {
+  const data = {
+    practices: [],
+    students: [
+      { id: 1, name: "Aina Ferrer Roig", group: "2DAM-A" },
+      { id: 2, name: "Marc Solà Puig", group: "2DAM-A" },
+      { id: 3, name: "Laia Bosch Vidal", group: "2DAM-A" },
+    ],
+    deliveries: [],
+  };
+  const withoutMarc = deleteStudent(data, 2);
+  const next = addStudent(withoutMarc, { name: "Pol Centelles Grau", group: "2DAM-B" });
+
+  // max(id) is still 3 even though student 2 is gone: the new id is 4.
+  assert.strictEqual(next.students[next.students.length - 1].id, 4);
+});
+
+test("addStudent: the input object is not mutated", () => {
+  const data = {
+    practices: [{ id: 1, title: "A", dueDate: "2026-10-14" }],
+    students: [{ id: 1, name: "Aina Ferrer Roig", group: "2DAM-A" }],
+    deliveries: [{ studentId: 1, practiceId: 1, date: "2026-10-12" }],
+  };
+  const frozen = structuredClone(data);
+  const next = addStudent(data, { name: "Marc Solà Puig", group: "2DAM-B" });
+
+  assert.deepStrictEqual(data, frozen);
+  assert.strictEqual(data.students.length, 1);
+  assert.notStrictEqual(next.students, data.students);
+});
+
+test("updateStudent: replaces name and group and returns a new object", () => {
+  const data = {
+    practices: [],
+    students: [
+      { id: 1, name: "Aina Ferrer Roig", group: "2DAM-A" },
+      { id: 2, name: "Marc Solà Puig", group: "2DAM-A" },
+    ],
+    deliveries: [],
+  };
+  const next = updateStudent(data, 2, { name: "Marc Solà Puig", group: "2DAM-B" });
+
+  assert.notStrictEqual(next, data);
+  assert.deepStrictEqual(next.students[1], {
+    id: 2,
+    name: "Marc Solà Puig",
+    group: "2DAM-B",
+  });
+  // The input is not mutated.
+  assert.strictEqual(data.students[1].group, "2DAM-A");
+});
+
+test("updateStudent: an unknown id yields null", () => {
+  const data = {
+    practices: [],
+    students: [{ id: 1, name: "Aina Ferrer Roig", group: "2DAM-A" }],
+    deliveries: [],
+  };
+  assert.strictEqual(updateStudent(data, 99, { name: "Ningú", group: "" }), null);
+});
+
+test("deleteStudent: removes the student and cascades to its deliveries", () => {
+  const data = {
+    practices: [{ id: 1, title: "A", dueDate: "2026-10-14" }],
+    students: [
+      { id: 1, name: "Aina Ferrer Roig", group: "2DAM-A" },
+      { id: 2, name: "Marc Solà Puig", group: "2DAM-A" },
+    ],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-10-12" },
+      { studentId: 2, practiceId: 1, date: "2026-10-20" },
+    ],
+  };
+  const next = deleteStudent(data, 1);
+
+  assert.notStrictEqual(next, data);
+  assert.deepStrictEqual(next.students, [{ id: 2, name: "Marc Solà Puig", group: "2DAM-A" }]);
+  // Only Aina's delivery goes with her; Marc's stays.
+  assert.deepStrictEqual(next.deliveries, [
+    { studentId: 2, practiceId: 1, date: "2026-10-20" },
+  ]);
+});
+
+test("deleteStudent: an unknown id yields null", () => {
+  const data = {
+    practices: [],
+    students: [{ id: 1, name: "Aina Ferrer Roig", group: "2DAM-A" }],
+    deliveries: [{ studentId: 1, practiceId: 1, date: "2026-10-12" }],
+  };
+  assert.strictEqual(deleteStudent(data, 99), null);
 });

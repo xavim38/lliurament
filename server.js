@@ -1,10 +1,20 @@
-// Lliuraments server: static files from webs/ + a read-only JSON API under /api.
-// Node built-ins only. The data file is read fresh on every API request.
+// Lliuraments server: static files from webs/ + a JSON API under /api.
+// Node built-ins only. The data file is read fresh on every API request;
+// writes are serialised through one queue and persisted atomically
+// (write to a .tmp file, then rename over the original).
 
 import { createServer as createHttpServer } from "node:http";
+import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import {
+  addStudent,
+  deleteStudent,
+  updateStudent,
+  validateStudent,
+} from "./webs/lliuraments.js";
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -31,7 +41,109 @@ function resolveStaticPath(websDir, pathname) {
   return filePath;
 }
 
-async function handleRequest(req, res, dataFile, websDir) {
+function readBody(req, limit = 64 * 1024) {
+  return new Promise((resolvePromise, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error("body too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolvePromise(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+// One in-memory queue per server: read-modify-write of the whole data file,
+// so concurrent requests can never interleave and tear the file.
+function createWriteQueue() {
+  let last = Promise.resolve();
+  return {
+    run(task) {
+      const next = last.then(task, task);
+      last = next.then(
+        () => undefined,
+        () => undefined
+      );
+      return next;
+    },
+  };
+}
+
+// Student routes: /api/students (POST) and /api/students/{id} (PATCH, DELETE).
+// Each accepted method maps to one pure transform from webs/lliuraments.js;
+// the whole read-modify-write runs inside the write queue, one request at a
+// time, and persists through a .tmp file renamed over the original.
+function handleStudents({ req, res, pathname, dataFile, queue }) {
+  const match = /^\/api\/students(?:\/(\d+))?$/.exec(pathname);
+  if (!match) return false;
+  const id = match[1] === undefined ? null : Number(match[1]);
+
+  let mutate = null;
+  let status = 200;
+  if (req.method === "POST" && id === null) {
+    status = 201;
+    mutate = (data, payload) => addStudent(data, payload);
+  } else if (req.method === "PATCH" && id !== null) {
+    mutate = (data, payload) => updateStudent(data, id, payload);
+  } else if (req.method === "DELETE" && id !== null) {
+    mutate = (data) => deleteStudent(data, id);
+  }
+  if (mutate === null) {
+    sendJson(res, 405, { error: "Mètode no permès." });
+    return true;
+  }
+
+  queue
+    .run(async () => {
+      let payload = {};
+      if (req.method !== "DELETE") {
+        const body = await readBody(req);
+        let parsed;
+        try {
+          parsed = JSON.parse(body);
+        } catch {
+          throw { status: 400, message: "Cos de sol·licitud no vàlid." };
+        }
+        if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw { status: 400, message: "Cos de sol·licitud no vàlid." };
+        }
+        const problem = validateStudent(parsed);
+        if (problem) throw { status: 400, message: problem };
+        payload = parsed;
+      }
+
+      let data;
+      try {
+        data = JSON.parse(readFileSync(dataFile, "utf8"));
+      } catch {
+        throw { status: 500, message: "No s'han pogut llegir les dades." };
+      }
+
+      const next = mutate(data, payload);
+      if (next === null) throw { status: 404, message: "Alumne desconegut." };
+
+      writeFileSync(`${dataFile}.tmp`, JSON.stringify(next, null, 2));
+      renameSync(`${dataFile}.tmp`, dataFile);
+      sendJson(res, status, next);
+    })
+    .catch((error) => {
+      if (!res.headersSent) {
+        if (error?.status) sendJson(res, error.status, { error: error.message });
+        else sendJson(res, 500, { error: "Error intern del servidor." });
+      } else {
+        res.end();
+      }
+    });
+  return true;
+}
+
+async function handleRequest(req, res, context) {
   const { pathname } = new URL(req.url, "http://localhost");
 
   if (pathname === "/api/data") {
@@ -41,7 +153,7 @@ async function handleRequest(req, res, dataFile, websDir) {
     }
     let content;
     try {
-      content = await readFile(dataFile, "utf8");
+      content = await readFile(context.dataFile, "utf8");
     } catch {
       sendJson(res, 500, { error: "No s'han pogut llegir les dades." });
       return;
@@ -57,12 +169,18 @@ async function handleRequest(req, res, dataFile, websDir) {
     return;
   }
 
+  if (pathname.startsWith("/api/students")) {
+    if (handleStudents({ req, res, pathname, ...context })) return;
+    sendJson(res, 404, { error: "Ruta desconeguda." });
+    return;
+  }
+
   if (pathname.startsWith("/api/")) {
     sendJson(res, 404, { error: "Ruta desconeguda." });
     return;
   }
 
-  const filePath = resolveStaticPath(websDir, pathname);
+  const filePath = resolveStaticPath(context.websDir, pathname);
   if (!filePath) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Not found");
@@ -91,8 +209,9 @@ async function handleRequest(req, res, dataFile, websDir) {
 // Build the HTTP server without listening; the caller decides host and port.
 export function createServer(dataFile) {
   const websDir = join(dirname(fileURLToPath(import.meta.url)), "webs");
+  const context = { dataFile, websDir, queue: createWriteQueue() };
   return createHttpServer((req, res) => {
-    handleRequest(req, res, dataFile, websDir).catch(() => {
+    handleRequest(req, res, context).catch(() => {
       if (!res.headersSent) {
         sendJson(res, 500, { error: "Error intern del servidor." });
       } else {

@@ -169,6 +169,84 @@ td {
   font-size: 0.8125rem;
 }
 
+/* Row actions (Edita, Esborra): small text-only buttons, no background and
+   no border, next to the name on the same line. */
+.row-action {
+  padding: 2px var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+/* Delete looks clearly different from the other buttons. */
+.row-action-danger {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+/* Primary form buttons (Afegeix alumne, Desa). */
+.primary-action {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-badge);
+  background: var(--color-card);
+  color: var(--color-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.row-action:focus-visible,
+.primary-action:focus-visible {
+  outline: 2px solid var(--color-muted);
+  outline-offset: 1px;
+}
+
+input[type="text"] {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-badge);
+  background: var(--color-card);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+/* Inline edit form inside the student-name cell. */
+.edit-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-weight: 400;
+}
+
+.edit-form label {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.edit-form input {
+  width: 140px;
+}
+
+/* Student add form, after the table. */
+.form-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.form-fields label {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
 thead th.corner {
   width: 140px;
 }
