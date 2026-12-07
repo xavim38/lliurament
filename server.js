@@ -15,6 +15,7 @@ import {
   addStudent,
   deletePractice,
   deleteStudent,
+  removeDelivery,
   updatePractice,
   updateStudent,
   validateDelivery,
@@ -162,52 +163,85 @@ function handleCollection({ req, res, pathname, dataFile, queue, resource, trans
   return true;
 }
 
-// Delivery route: POST /api/deliveries marks one { studentId, practiceId,
-// date } row, through the same write queue and atomic persistence as the
-// collection routes. Unknown ids and malformed dates are validation errors
-// (400); a pair that already has a delivery is a conflict (409): a marked
-// cell is locked and can only be changed through the undo of T06.
+// Shared error tail for the write routes: answer with the error's status and
+// message, or a generic 500, unless the response was already started.
+function failRequest(res, error) {
+  if (!res.headersSent) {
+    if (error?.status) sendJson(res, error.status, { error: error.message });
+    else sendJson(res, 500, { error: "Error intern del servidor." });
+  } else {
+    res.end();
+  }
+}
+
+// Delivery route, served through the same write queue and atomic persistence
+// as the collection routes:
+// - POST /api/deliveries marks one { studentId, practiceId, date } row.
+//   Unknown ids and malformed dates are validation errors (400); a pair that
+//   already has a delivery is a conflict (409): a marked cell is locked and
+//   can only be changed through the undo (DELETE).
+// - DELETE /api/deliveries/{studentId}/{practiceId} undoes the delivery of
+//   that pair (deletes the row) and answers 200 with the full snapshot; a
+//   pair without a delivery answers 404. Undoing unlocks the pair, so a
+//   later POST for the same pair answers 201 again.
 function handleDeliveries({ req, res, pathname, dataFile, queue }) {
-  if (pathname !== "/api/deliveries") return false;
-  if (req.method !== "POST") {
-    sendJson(res, 405, { error: "Mètode no permès." });
+  const deleteMatch = /^\/api\/deliveries\/(\d+)\/(\d+)$/.exec(pathname);
+
+  if (pathname === "/api/deliveries") {
+    if (req.method !== "POST") {
+      sendJson(res, 405, { error: "Mètode no permès." });
+      return true;
+    }
+
+    queue
+      .run(async () => {
+        const body = await readBody(req);
+        let payload;
+        try {
+          payload = JSON.parse(body);
+        } catch {
+          throw { status: 400, message: "Cos de sol·licitud no vàlid." };
+        }
+        if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+          throw { status: 400, message: "Cos de sol·licitud no vàlid." };
+        }
+
+        const data = readData(dataFile);
+
+        const problem = validateDelivery(data, payload);
+        if (problem) throw { status: 400, message: problem };
+
+        // A delivery for this pair already exists: the cell is locked.
+        const next = addDelivery(data, payload);
+        if (next === null) throw { status: 409, message: "Aquest lliurament ja està marcat." };
+
+        writeData(dataFile, next);
+        sendJson(res, 201, next);
+      })
+      .catch((error) => failRequest(res, error));
     return true;
   }
 
-  queue
-    .run(async () => {
-      const body = await readBody(req);
-      let payload;
-      try {
-        payload = JSON.parse(body);
-      } catch {
-        throw { status: 400, message: "Cos de sol·licitud no vàlid." };
-      }
-      if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
-        throw { status: 400, message: "Cos de sol·licitud no vàlid." };
-      }
+  if (deleteMatch && req.method === "DELETE") {
+    const studentId = Number(deleteMatch[1]);
+    const practiceId = Number(deleteMatch[2]);
 
-      const data = readData(dataFile);
+    queue
+      .run(async () => {
+        const data = readData(dataFile);
 
-      const problem = validateDelivery(data, payload);
-      if (problem) throw { status: 400, message: problem };
+        // Undoing deletes the row; a pair without a delivery is "not found".
+        const next = removeDelivery(data, studentId, practiceId);
+        if (next === null) throw { status: 404, message: "Aquest lliurament no existeix." };
 
-      // A delivery for this pair already exists: the cell is locked.
-      const next = addDelivery(data, payload);
-      if (next === null) throw { status: 409, message: "Aquest lliurament ja està marcat." };
+        writeData(dataFile, next);
+        sendJson(res, 200, next);
+      })
+      .catch((error) => failRequest(res, error));
+    return true;
+  }
 
-      writeData(dataFile, next);
-      sendJson(res, 201, next);
-    })
-    .catch((error) => {
-      if (!res.headersSent) {
-        if (error?.status) sendJson(res, error.status, { error: error.message });
-        else sendJson(res, 500, { error: "Error intern del servidor." });
-      } else {
-        res.end();
-      }
-    });
-  return true;
+  return false;
 }
 
 const STUDENT_ROUTES = {
@@ -280,8 +314,10 @@ async function handleRequest(req, res, context) {
     return;
   }
 
-  if (pathname === "/api/deliveries") {
-    handleDeliveries({ req, res, pathname, ...context });
+  if (pathname === "/api/deliveries" || pathname.startsWith("/api/deliveries/")) {
+    const handled = handleDeliveries({ req, res, pathname, ...context });
+    if (handled) return;
+    sendJson(res, 404, { error: "Ruta desconeguda." });
     return;
   }
 

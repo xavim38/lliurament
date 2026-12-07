@@ -438,3 +438,84 @@ test("POST /api/deliveries with an unknown practiceId answers 400 and leaves the
   assert.ok(body.error.length > 0);
   assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
 });
+
+test("DELETE /api/deliveries/{studentId}/{practiceId} removes the delivery and answers 200 with the full snapshot", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  // The snapshot starts with Aina's delivery for practice 1.
+  const response = await fetch(new URL("/api/deliveries/1/1", app.base), {
+    method: "DELETE",
+  });
+  assert.strictEqual(response.status, 200);
+
+  const body = await response.json();
+  // The full snapshot: the delivery is gone and nothing else changed.
+  assert.deepStrictEqual(Object.keys(body).sort(), ["deliveries", "practices", "students"]);
+  assert.deepStrictEqual(body.practices, snapshot.practices);
+  assert.deepStrictEqual(body.students, snapshot.students);
+  assert.deepStrictEqual(body.deliveries, []);
+
+  // The answer is what the data file now holds.
+  const file = JSON.parse(await readFile(app.dataFile, "utf8"));
+  assert.deepStrictEqual(file, body);
+});
+
+test("DELETE /api/deliveries/{studentId}/{practiceId} on a pair without a delivery answers 404 and changes nothing", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const before = await readFile(app.dataFile, "utf8");
+  // Student 2 has no delivery for practice 1.
+  const response = await fetch(new URL("/api/deliveries/2/1", app.base), {
+    method: "DELETE",
+  });
+  assert.strictEqual(response.status, 404);
+
+  const body = await response.json();
+  assert.strictEqual(typeof body.error, "string");
+  assert.ok(body.error.length > 0);
+  assert.strictEqual(await readFile(app.dataFile, "utf8"), before);
+});
+
+test("the lock rule is 201 → 409 → DELETE 200 → 201 again", async (t) => {
+  const app = await startTempServer(snapshot);
+  t.after(() => app.close());
+
+  const url = new URL("/api/deliveries", app.base);
+  const mark = (date) =>
+    fetch(url, {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ studentId: 2, practiceId: 1, date: date }),
+    });
+
+  // Mark the pair: created.
+  const created = await mark("2026-10-20");
+  assert.strictEqual(created.status, 201);
+
+  // The pair is locked: a second mark conflicts.
+  const conflict = await mark("2026-10-21");
+  assert.strictEqual(conflict.status, 409);
+
+  // Undo deletes the row.
+  const undone = await fetch(new URL("/api/deliveries/2/1", app.base), {
+    method: "DELETE",
+  });
+  assert.strictEqual(undone.status, 200);
+  const snapshotAfterUndo = await undone.json();
+  assert.deepStrictEqual(
+    snapshotAfterUndo.deliveries.some((entry) => entry.studentId === 2 && entry.practiceId === 1),
+    false
+  );
+
+  // The pair is unlocked: marking it again creates it.
+  const remarked = await mark("2026-10-22");
+  assert.strictEqual(remarked.status, 201);
+  const body = await remarked.json();
+  assert.deepStrictEqual(body.deliveries.at(-1), {
+    studentId: 2,
+    practiceId: 1,
+    date: "2026-10-22",
+  });
+});

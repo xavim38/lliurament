@@ -103,5 +103,5 @@ Errors share one envelope: `{ "error": { "code": "CONFLICT", "message": "…" } 
 - 3:[done] T03 — Students — `tasks/T03-students.md` (depends on T01 and T02)
 - 4:[done] T04 — Practices — `tasks/T04-practices.md` (depends on T01 and T02)
 - 5:[done] T05 — Marking a submission — `tasks/T05-marking-a-submission.md` (depends on T01, T02, T03 and T04)
-- 6:[ready] T06 — Undoing a submission — `tasks/T06-undoing-a-submission.md` (depends on T05)
-- 7:[backlog] T07 — Mobile and feedback — `tasks/T07-mobile-and-feedback.md` (depends on T05 and T06)
+- 6:[done] T06 — Undoing a submission — `tasks/T06-undoing-a-submission.md` (depends on T05)
+- 7:[ready] T07 — Mobile and feedback — `tasks/T07-mobile-and-feedback.md` (depends on T05 and T06)

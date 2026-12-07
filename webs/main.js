@@ -309,7 +309,8 @@ function renderGrid(snapshot) {
         // No delivery yet: the cell stays editable until the teacher marks it.
         td.append(renderMarkForm(row.student, practice));
       } else {
-        // A marked cell is locked: a read-only chip with the date and state.
+        // A marked cell is locked: a read-only chip with the date and state,
+        // and next to it a text-only Esborra button that undoes the delivery.
         const chip = document.createElement("span");
         chip.className = "delivery-chip";
 
@@ -322,7 +323,23 @@ function renderGrid(snapshot) {
         badge.textContent = cell.state;
 
         chip.append(date, " ", badge);
-        td.append(chip);
+
+        const undo = makeButton("Esborra", "row-action row-action-danger", () => {
+          if (
+            window.confirm(
+              `Segur que vols esborrar el lliurament de ${row.name} a ${practice.title}?`
+            )
+          ) {
+            void undoDelivery(row.student, practice);
+          }
+        });
+        // The accessible name names the student and the practice.
+        undo.setAttribute(
+          "aria-label",
+          `Esborra lliurament de ${row.name} a ${practice.title}`
+        );
+
+        td.append(chip, " ", undo);
       }
 
       tr.append(td);
@@ -384,6 +401,13 @@ async function removeStudent(student) {
 
 async function removePractice(practice) {
   await applyChange(apiRequest("DELETE", `/api/practices/${practice.id}`));
+}
+
+// Undo one marked delivery: DELETE the pair and re-render from the snapshot
+// the server answers; on failure the cell keeps its content and only the
+// message shows.
+async function undoDelivery(student, practice) {
+  await applyChange(apiRequest("DELETE", `/api/deliveries/${student.id}/${practice.id}`));
 }
 
 // The add form sits after the table: submit sends POST and re-renders from

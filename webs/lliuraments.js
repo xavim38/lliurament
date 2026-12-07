@@ -225,6 +225,26 @@ export function addDelivery(data, { studentId, practiceId, date }) {
   };
 }
 
+// New data object without the delivery whose studentId AND practiceId match,
+// or null when no delivery exists for that pair. Undoing a delivery deletes
+// the row: nothing is kept about it. The input is never mutated.
+export function removeDelivery(data, studentId, practiceId) {
+  const deliveries = data.deliveries ?? [];
+  if (
+    !deliveries.some(
+      (entry) => entry.studentId === studentId && entry.practiceId === practiceId
+    )
+  ) {
+    return null;
+  }
+  return {
+    ...data,
+    deliveries: deliveries.filter(
+      (entry) => !(entry.studentId === studentId && entry.practiceId === practiceId)
+    ),
+  };
+}
+
 // Build the grid from a snapshot: one row per student, one cell per practice.
 // The grid also carries the snapshot and each row its student, so the page
 // can derive totals with studentTotals / practiceStats without extra fetches.

@@ -13,6 +13,7 @@ import {
   deliveryState,
   formatDate,
   practiceStats,
+  removeDelivery,
   studentTotals,
   updatePractice,
   updateStudent,
@@ -519,4 +520,34 @@ test("addDelivery: appends the row and does not mutate the input", () => {
 test("addDelivery: a second call for the same pair yields null", () => {
   // Aina already delivered practice 1: the pair is locked.
   assert.strictEqual(addDelivery(data, { studentId: 1, practiceId: 1, date: "2026-10-20" }), null);
+});
+
+// --- deliveries: removeDelivery ---
+
+test("removeDelivery: removes the matching row and keeps the rest", () => {
+  const next = removeDelivery(data, 1, 2);
+
+  assert.notStrictEqual(next, data);
+  assert.deepStrictEqual(next.deliveries, [
+    { studentId: 1, practiceId: 1, date: "2026-10-12" },
+    { studentId: 1, practiceId: 3, date: "2026-11-27" },
+    { studentId: 2, practiceId: 2, date: "2026-11-06" },
+  ]);
+});
+
+test("removeDelivery: an unknown pair yields null", () => {
+  // No delivery for student 2 in practice 1, and no student 99.
+  assert.strictEqual(removeDelivery(data, 2, 1), null);
+  assert.strictEqual(removeDelivery(data, 99, 1), null);
+  assert.strictEqual(removeDelivery(data, 1, 99), null);
+});
+
+test("removeDelivery: the input object is not mutated", () => {
+  const frozen = structuredClone(data);
+  const next = removeDelivery(data, 1, 1);
+
+  assert.deepStrictEqual(data, frozen);
+  assert.strictEqual(data.deliveries.length, 4);
+  assert.strictEqual(next.deliveries.length, 3);
+  assert.notStrictEqual(next.deliveries, data.deliveries);
 });
