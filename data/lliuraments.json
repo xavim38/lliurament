@@ -1,26 +1,103 @@
 {
   "practices": [
-    { "id": 1, "title": "Aritmètica d'enters a x86-64", "dueDate": "2026-10-14" },
-    { "id": 2, "title": "Crides al sistema i enllaçador", "dueDate": "2026-11-06" },
-    { "id": 3, "title": "Memòria i pila a x86-64", "dueDate": "2026-12-04" }
+    {
+      "id": 1,
+      "title": "Aritmètica d'enters a x86-64",
+      "dueDate": "2026-10-15"
+    },
+    {
+      "id": 2,
+      "title": "Crides al sistema i enllaçador",
+      "dueDate": "2026-11-06"
+    },
+    {
+      "id": 3,
+      "title": "Memòria i pila a x86-64",
+      "dueDate": "2026-12-04"
+    }
   ],
   "students": [
-    { "id": 1, "name": "Aina Ferrer Roig", "group": "2DAM-A" },
-    { "id": 2, "name": "Marc Solà Puig", "group": "2DAM-A" },
-    { "id": 3, "name": "Laia Bosch Vidal", "group": "2DAM-A" },
-    { "id": 4, "name": "Pol Centelles Grau", "group": "2DAM-B" },
-    { "id": 5, "name": "Núria Casals Roca", "group": "2DAM-B" }
+    {
+      "id": 1,
+      "name": "Aina Ferrer Roig",
+      "group": "2DAM-A"
+    },
+    {
+      "id": 2,
+      "name": "Marc Solà Puig",
+      "group": "2DAM-A"
+    },
+    {
+      "id": 3,
+      "name": "Laia Bosch Vidal",
+      "group": "2DAM-A"
+    },
+    {
+      "id": 4,
+      "name": "Pol Centelles Grau",
+      "group": "2DAM-B"
+    },
+    {
+      "id": 5,
+      "name": "Núria Casals Roca",
+      "group": "2DAM-B"
+    }
   ],
   "deliveries": [
-    { "studentId": 1, "practiceId": 1, "date": "2026-10-12" },
-    { "studentId": 2, "practiceId": 1, "date": "2026-10-14" },
-    { "studentId": 3, "practiceId": 1, "date": "2026-10-21" },
-    { "studentId": 4, "practiceId": 1, "date": "2026-10-19" },
-    { "studentId": 1, "practiceId": 2, "date": "2026-11-05" },
-    { "studentId": 2, "practiceId": 2, "date": "2026-11-13" },
-    { "studentId": 3, "practiceId": 2, "date": "2026-11-06" },
-    { "studentId": 5, "practiceId": 2, "date": "2026-11-18" },
-    { "studentId": 1, "practiceId": 3, "date": "2026-11-27" },
-    { "studentId": 3, "practiceId": 3, "date": "2026-11-29" }
+    {
+      "studentId": 1,
+      "practiceId": 1,
+      "date": "2026-10-12"
+    },
+    {
+      "studentId": 2,
+      "practiceId": 1,
+      "date": "2026-10-14"
+    },
+    {
+      "studentId": 3,
+      "practiceId": 1,
+      "date": "2026-10-21"
+    },
+    {
+      "studentId": 4,
+      "practiceId": 1,
+      "date": "2026-10-19"
+    },
+    {
+      "studentId": 1,
+      "practiceId": 2,
+      "date": "2026-11-05"
+    },
+    {
+      "studentId": 2,
+      "practiceId": 2,
+      "date": "2026-11-13"
+    },
+    {
+      "studentId": 3,
+      "practiceId": 2,
+      "date": "2026-11-06"
+    },
+    {
+      "studentId": 5,
+      "practiceId": 2,
+      "date": "2026-11-18"
+    },
+    {
+      "studentId": 1,
+      "practiceId": 3,
+      "date": "2026-11-27"
+    },
+    {
+      "studentId": 3,
+      "practiceId": 3,
+      "date": "2026-11-29"
+    },
+    {
+      "studentId": 4,
+      "practiceId": 2,
+      "date": "2026-12-08"
+    }
   ]
 }

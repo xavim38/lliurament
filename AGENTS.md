@@ -4,11 +4,13 @@ This file documents how the OpenCode harness in this repository works. It lives 
 
 ## Task workflow (SDD)
 
-The task workflow below runs **only** when the user runs the `/next-task` command or explicitly asks to continue task development. For normal prompts — greetings, questions, debugging, one-off fixes — answer normally and do **not** touch the "## Tasks" section of PLAN.md.
+The task workflow below runs **only** when the user runs the `/next-task` or `/run-tasks` command (both in `.agents/commands/`) or explicitly asks to continue task development. For normal prompts — greetings, questions, debugging, one-off fixes — answer normally and do **not** touch the "## Tasks" section of PLAN.md.
 
 - Tasks are Markdown files in `tasks/`, one file per task, with its acceptance criteria.
 - The "## Tasks" section of PLAN.md is the single source of truth for task order and status. Statuses: `N:[backlog]`, `N:[ready]`, `N:[in progress]`, `N:[in review]`, `N:[done]`.
-- `/next-task` picks the highest-priority `[ready]` task (lowest N), implements that one task only, validates its acceptance criteria, marks it `[done]` only when every criterion passes, and commits it as `TXX: <title>`. If validation fails, the task goes back to `[ready]` with the reason written below it and nothing is committed.
+- `/next-task` picks the highest-priority `[ready]` task (lowest N), implements that one task only, validates its acceptance criteria, marks it `[done]` only when every criterion passes, moves every `[backlog]` task whose dependencies are now done to `[ready]`, and commits it as `TXX: <title>`. If validation fails, the task goes back to `[ready]` with the reason written below it and nothing is committed. A task left `[in progress]` or `[in review]` by an interrupted run goes back to `[ready]` before the next one is picked.
+- `/run-tasks` runs that workflow in a loop — one task per cycle — until no `[ready]` task is left, a cycle fails or the `$ARGUMENTS` limit is reached (10 if no number is given), then prints a summary.
+- The orchestrator makes the commits itself, with only `git status`, `git diff`, `git log`, `git add` and `git commit`, run one at a time (never chained with `&&` or `;`). Pushing is not allowed: `opencode.json` (the OpenCode config at the repository root, with `default_agent: "build"`) asks first before any `git push *` command.
 
 ## Agents (`.agents/agents/`)
 
